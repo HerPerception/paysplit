@@ -242,7 +242,7 @@ def _account_summary(user, balance_kobo):
     if not acct:
         return None
     return {"account_number": acct.account_number, "account_name": acct.account_name,
-            "bank_name": acct.bank_name, "balance_kobo": balance_kobo}
+            "bank_name": acct.bank_name, "balance_kobo": balance_kobo, "simulated": acct.provider == "simulated"}
 
 
 def _prompts(user):

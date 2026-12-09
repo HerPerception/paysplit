@@ -204,3 +204,58 @@ class AuthTests(BaseTest):
 
     def test_health(self):
         self.assertEqual(APIClient().get("/api/health/").status_code, 200)
+
+
+class SimulatedSalaryAccountTests(BaseTest):
+    """Paystack may refuse virtual accounts on a test business; the sandbox fallback must be safe and honest."""
+
+    def refuse(self):
+        from unittest import mock
+
+        from payments.providers.base import ProviderRejected
+
+        return mock.patch.object(
+            type(self.provider), "create_collection_account",
+            side_effect=ProviderRejected("Dedicated NUBAN is not available for your business"),
+        )
+
+    def test_without_the_setting_the_refusal_is_reported(self):
+        u = self.make_user("v@example.com", provision=False)
+        with self.refuse():
+            r = self.client_for(u).post("/api/salary-account/provision")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("not available", str(r.data))
+        self.assertFalse(hasattr(u, "collection_account") and u.collection_account.pk)
+
+    def test_with_the_setting_a_labelled_simulated_account_is_created_and_pay_in_works(self):
+        from payments.models import CollectionAccount
+        from splits.models import SplitExecution
+
+        admin = self.make_user("root2@example.com", approved=False, provision=False)
+        admin.is_staff = True
+        admin.save()
+        u = self.make_user("s@example.com", provision=False)
+        c = self.client_for(u)
+        with self.settings(SIMULATE_SALARY_ACCOUNT_IF_UNAVAILABLE=True), self.refuse():
+            r = c.post("/api/salary-account/provision")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertTrue(r.data["simulated"])
+        self.assertEqual(CollectionAccount.objects.get(user=u).provider, "simulated")
+        w = self.make_wallet(c)
+        self.make_rule(c, "wallet", w, "fixed", 1000 * NAIRA, 1)
+        r = self.client_for(admin).post("/api/admin/pay-ins", {"user_id": u.pk, "amount_kobo": 5000 * NAIRA}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(SplitExecution.objects.get(user=u).status, "successful")
+        self.assertEqual(self.client_for(admin).get("/api/admin/stats").data["total_salary_confirmed_kobo"], 0)
+
+    def test_simulation_is_never_allowed_with_a_live_key(self):
+        from types import SimpleNamespace
+
+        from payments.views import simulation_allowed
+
+        with self.settings(SIMULATE_SALARY_ACCOUNT_IF_UNAVAILABLE=True, PAYSTACK_SECRET_KEY="sk_live_abc"):
+            self.assertFalse(simulation_allowed(SimpleNamespace(name="paystack")))
+        with self.settings(SIMULATE_SALARY_ACCOUNT_IF_UNAVAILABLE=True, PAYSTACK_SECRET_KEY="sk_test_abc"):
+            self.assertTrue(simulation_allowed(SimpleNamespace(name="paystack")))
+        with self.settings(SIMULATE_SALARY_ACCOUNT_IF_UNAVAILABLE=False, PAYSTACK_SECRET_KEY="sk_test_abc"):
+            self.assertFalse(simulation_allowed(SimpleNamespace(name="paystack")))

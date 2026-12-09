@@ -12,13 +12,13 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from common.audit import client_ip
+from common.audit import audit, client_ip
 from common.permissions import KycApproved
 
 from . import services
 from .models import CollectionAccount
 from .providers import get_payment_provider
-from .providers.base import ProviderError
+from .providers.base import ProviderError, ProviderRejected
 
 logger = logging.getLogger(__name__)
 
@@ -59,10 +59,30 @@ def attempt_split(payment_id):
 
 class CollectionAccountSerializer(serializers.ModelSerializer):
     balance_kobo = serializers.IntegerField(read_only=True)
+    simulated = serializers.SerializerMethodField()
 
     class Meta:
         model = CollectionAccount
-        fields = ["account_number", "account_name", "bank_name", "balance_kobo"]
+        fields = ["account_number", "account_name", "bank_name", "balance_kobo", "simulated"]
+
+    def get_simulated(self, obj) -> bool:
+        return obj.provider == "simulated"
+
+
+def simulation_allowed(provider) -> bool:
+    """Never simulate with a live key: a fake account number could be mistaken for a real one."""
+    if not settings.SIMULATE_SALARY_ACCOUNT_IF_UNAVAILABLE:
+        return False
+    return provider.name == "fake" or str(settings.PAYSTACK_SECRET_KEY).startswith("sk_test_")
+
+
+def simulated_account_details(user) -> dict:
+    return {
+        "account_number": f"99{user.pk:08d}",
+        "account_name": f"SIMULATED/{user.full_name}".upper(),
+        "bank_name": "Simulated sandbox account (not a real bank account)",
+        "customer_code": f"SIM_{user.pk}",
+    }
 
 
 class SalaryAccountView(APIView):
@@ -96,12 +116,19 @@ class ProvisionSalaryAccountView(APIView):
             account = existing
         else:
             provider = get_payment_provider()
+            provider_name = provider.name
             try:
                 data = provider.create_collection_account(request.user)
+            except ProviderRejected as exc:
+                if not simulation_allowed(provider):
+                    raise ValidationError({"detail": f"Could not create the salary account right now: {exc}"})
+                data, provider_name = simulated_account_details(request.user), "simulated"
+                audit(request.user, "salary_account.simulated", target_type="user", target_id=request.user.pk,
+                      metadata={"reason": str(exc)[:150]}, request=request)
             except ProviderError as exc:
                 raise ValidationError({"detail": f"Could not create the salary account right now: {exc}"})
             account = CollectionAccount.objects.create(
-                user=request.user, provider=provider.name, account_number=data["account_number"],
+                user=request.user, provider=provider_name, account_number=data["account_number"],
                 account_name=data["account_name"], bank_name=data["bank_name"],
                 provider_customer_code=data.get("customer_code", ""),
             )

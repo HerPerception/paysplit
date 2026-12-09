@@ -170,6 +170,11 @@ KYC_WEBHOOK_SECRET = env("KYC_WEBHOOK_SECRET", "")
 # Lets an admin set a user's KYC status by hand. For demos only. Keep off in production.
 ENABLE_ADMIN_KYC_OVERRIDE = env_bool("ENABLE_ADMIN_KYC_OVERRIDE", False)
 
+# Sandbox fallback. If Paystack refuses to create a virtual account (the feature is enabled per business and a test
+# business may not have it), create a clearly labelled SIMULATED salary account instead so the rest of the flow
+# (webhook, ledger, split, real transfers) can still be demonstrated. Only ever honoured with a Paystack TEST key.
+SIMULATE_SALARY_ACCOUNT_IF_UNAVAILABLE = env_bool("SIMULATE_SALARY_ACCOUNT_IF_UNAVAILABLE", False)
+
 CRON_SECRET = env("CRON_SECRET", "")
 TRANSFER_MAX_ATTEMPTS = int(env("TRANSFER_MAX_ATTEMPTS", "5"))
 RECONCILE_AFTER_SECONDS = int(env("RECONCILE_AFTER_SECONDS", "300"))
