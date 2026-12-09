@@ -1,0 +1,2431 @@
+openapi: 3.0.3
+info:
+  title: PaySplit API
+  version: 1.0.0
+  description: 'Backend for PaySplit: automatic salary splitting with a double-entry
+    ledger. All money amounts are integers in kobo (field names end in _kobo). Percentages
+    are basis points (1000 = 10%). Authenticate with a Bearer access token from /api/auth/login.'
+paths:
+  /api/admin/audit-log:
+    get:
+      operationId: admin_audit_log_list
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedAuditLogList'
+          description: ''
+  /api/admin/pay-ins:
+    post:
+      operationId: admin_pay_ins_create
+      description: |-
+        Admin test pay-in. Builds a signed provider-style event and runs it through the REAL webhook path,
+        so signature check, dedup, ledger credit and split all execute exactly as for a live salary.
+      tags:
+      - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PayInRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PayInRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PayInRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/admin/reconciliation:
+    get:
+      operationId: admin_reconciliation_retrieve
+      description: Read-only integrity report. Surfaces mismatches; never silently
+        'fixes' money.
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/admin/salary-payments:
+    get:
+      operationId: admin_salary_payments_list
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedSalaryPaymentList'
+          description: ''
+  /api/admin/stats:
+    get:
+      operationId: admin_stats_retrieve
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/admin/users:
+    get:
+      operationId: admin_users_list
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedAdminUserList'
+          description: ''
+  /api/admin/users/{user_id}:
+    get:
+      operationId: admin_users_retrieve
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - admin
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/admin/users/{user_id}/kyc-status:
+    post:
+      operationId: admin_users_kyc_status_create
+      description: Demo helper. Disabled unless ENABLE_ADMIN_KYC_OVERRIDE=true. Audited.
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminKycOverrideRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AdminKycOverrideRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AdminKycOverrideRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/auth/login:
+    post:
+      operationId: auth_login_create
+      description: |-
+        Takes a set of user credentials and returns an access and refresh JSON web
+        token pair to prove the authentication of those credentials.
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          description: No response body
+  /api/auth/password-reset/confirm:
+    post:
+      operationId: auth_password_reset_confirm_create
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordResetConfirmRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PasswordResetConfirmRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PasswordResetConfirmRequest'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/auth/password-reset/request:
+    post:
+      operationId: auth_password_reset_request_create
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailOnlyRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EmailOnlyRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EmailOnlyRequest'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/auth/register:
+    post:
+      operationId: auth_register_create
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/auth/resend-verification:
+    post:
+      operationId: auth_resend_verification_create
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailOnlyRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EmailOnlyRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EmailOnlyRequest'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/auth/token/refresh:
+    post:
+      operationId: auth_token_refresh_create
+      description: |-
+        Takes a refresh type JSON web token and returns an access type JSON web
+        token if the refresh token is valid.
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TokenRefreshRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TokenRefreshRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TokenRefreshRequest'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenRefresh'
+          description: ''
+  /api/auth/verify-email:
+    post:
+      operationId: auth_verify_email_create
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyEmailRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/VerifyEmailRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/VerifyEmailRequest'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/banks:
+    get:
+      operationId: banks_list
+      tags:
+      - banks
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Bank'
+          description: ''
+  /api/beneficiaries:
+    get:
+      operationId: beneficiaries_list
+      description: Scope every query to the logged-in user in one place so no endpoint
+        can forget.
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      tags:
+      - beneficiaries
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedBeneficiaryList'
+          description: ''
+    post:
+      operationId: beneficiaries_create
+      description: Scope every query to the logged-in user in one place so no endpoint
+        can forget.
+      tags:
+      - beneficiaries
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BeneficiaryRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/BeneficiaryRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/BeneficiaryRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Beneficiary'
+          description: ''
+  /api/beneficiaries/{id}:
+    get:
+      operationId: beneficiaries_retrieve
+      description: Scope every query to the logged-in user in one place so no endpoint
+        can forget.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this beneficiary.
+        required: true
+      tags:
+      - beneficiaries
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Beneficiary'
+          description: ''
+    put:
+      operationId: beneficiaries_update
+      description: Scope every query to the logged-in user in one place so no endpoint
+        can forget.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this beneficiary.
+        required: true
+      tags:
+      - beneficiaries
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BeneficiaryRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/BeneficiaryRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/BeneficiaryRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Beneficiary'
+          description: ''
+    patch:
+      operationId: beneficiaries_partial_update
+      description: Scope every query to the logged-in user in one place so no endpoint
+        can forget.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this beneficiary.
+        required: true
+      tags:
+      - beneficiaries
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedBeneficiaryRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedBeneficiaryRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedBeneficiaryRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Beneficiary'
+          description: ''
+    delete:
+      operationId: beneficiaries_destroy
+      description: Scope every query to the logged-in user in one place so no endpoint
+        can forget.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this beneficiary.
+        required: true
+      tags:
+      - beneficiaries
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/dashboard:
+    get:
+      operationId: dashboard_retrieve
+      tags:
+      - dashboard
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/executions:
+    get:
+      operationId: executions_list
+      description: Scope every query to the logged-in user in one place so no endpoint
+        can forget.
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      tags:
+      - executions
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedExecutionList'
+          description: ''
+  /api/executions/{id}:
+    get:
+      operationId: executions_retrieve
+      description: Scope every query to the logged-in user in one place so no endpoint
+        can forget.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this split execution.
+        required: true
+      tags:
+      - executions
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Execution'
+          description: ''
+  /api/health/:
+    get:
+      operationId: health_retrieve
+      tags:
+      - health
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/internal/run-recovery:
+    post:
+      operationId: internal_run_recovery_create
+      description: Called by a free external cron every few minutes. Protected by
+        a shared secret header.
+      tags:
+      - internal
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/kyc/start:
+    post:
+      operationId: kyc_start_create
+      tags:
+      - kyc
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartKycRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/StartKycRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/StartKycRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/kyc/status:
+    get:
+      operationId: kyc_status_retrieve
+      tags:
+      - kyc
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/me:
+    get:
+      operationId: me_retrieve
+      tags:
+      - me
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+          description: ''
+    patch:
+      operationId: me_partial_update
+      tags:
+      - me
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedMeRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedMeRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedMeRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+          description: ''
+  /api/notifications/:
+    get:
+      operationId: notifications_list
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      tags:
+      - notifications
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedNotificationList'
+          description: ''
+  /api/notifications/{id}/read/:
+    post:
+      operationId: notifications_read_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - notifications
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Notification'
+          description: ''
+  /api/rules:
+    get:
+      operationId: rules_list
+      description: Scope every query to the logged-in user in one place so no endpoint
+        can forget.
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      tags:
+      - rules
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedRuleList'
+          description: ''
+    post:
+      operationId: rules_create
+      description: Scope every query to the logged-in user in one place so no endpoint
+        can forget.
+      tags:
+      - rules
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RuleRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RuleRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RuleRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Rule'
+          description: ''
+  /api/rules/{id}:
+    get:
+      operationId: rules_retrieve
+      description: Scope every query to the logged-in user in one place so no endpoint
+        can forget.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this split rule.
+        required: true
+      tags:
+      - rules
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Rule'
+          description: ''
+    patch:
+      operationId: rules_partial_update
+      description: Scope every query to the logged-in user in one place so no endpoint
+        can forget.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this split rule.
+        required: true
+      tags:
+      - rules
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedRuleRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedRuleRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedRuleRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Rule'
+          description: ''
+    delete:
+      operationId: rules_destroy
+      description: Scope every query to the logged-in user in one place so no endpoint
+        can forget.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this split rule.
+        required: true
+      tags:
+      - rules
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/salary-account:
+    get:
+      operationId: salary_account_retrieve
+      tags:
+      - salary-account
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollectionAccount'
+          description: ''
+  /api/salary-account/provision:
+    post:
+      operationId: salary_account_provision_create
+      tags:
+      - salary-account
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollectionAccount'
+          description: ''
+  /api/splits/run-now:
+    post:
+      operationId: splits_run_now_create
+      description: Splits salary that has arrived but not been split yet. Never splits
+        the same money twice.
+      tags:
+      - splits
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Execution'
+          description: ''
+  /api/splits/run-now/preview:
+    get:
+      operationId: splits_run_now_preview_retrieve
+      tags:
+      - splits
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/splits/simulate:
+    post:
+      operationId: splits_simulate_create
+      description: What would my rules do with this salary? No money moves.
+      tags:
+      - splits
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SimulateRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SimulateRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SimulateRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/transactions:
+    get:
+      operationId: transactions_list
+      description: Every money movement touching the user's own accounts, newest first,
+        paginated and filterable.
+      parameters:
+      - in: query
+        name: beneficiary_id
+        schema:
+          type: integer
+      - in: query
+        name: from
+        schema:
+          type: string
+        description: YYYY-MM-DD
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      - in: query
+        name: q
+        schema:
+          type: string
+        description: search reference or description
+      - in: query
+        name: to
+        schema:
+          type: string
+        description: YYYY-MM-DD
+      - in: query
+        name: type
+        schema:
+          type: string
+        description: credit | allocate | reserve | settle | release | reversal
+      - in: query
+        name: wallet_id
+        schema:
+          type: integer
+      tags:
+      - transactions
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedTransactionList'
+          description: ''
+  /api/transactions/{reference}:
+    get:
+      operationId: transactions_retrieve
+      parameters:
+      - in: path
+        name: reference
+        schema:
+          type: string
+        required: true
+      tags:
+      - transactions
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transaction'
+          description: ''
+  /api/transactions/{reference}/receipt:
+    get:
+      operationId: transactions_receipt_retrieve
+      description: JSON receipt for a completed transaction. (PDF/CSV statements were
+        cut from this version.)
+      parameters:
+      - in: path
+        name: reference
+        schema:
+          type: string
+        required: true
+      tags:
+      - transactions
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/wallets:
+    get:
+      operationId: wallets_list
+      description: Scope every query to the logged-in user in one place so no endpoint
+        can forget.
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
+      tags:
+      - wallets
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedWalletList'
+          description: ''
+    post:
+      operationId: wallets_create
+      description: Scope every query to the logged-in user in one place so no endpoint
+        can forget.
+      tags:
+      - wallets
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WalletRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/WalletRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/WalletRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Wallet'
+          description: ''
+  /api/wallets/{id}:
+    get:
+      operationId: wallets_retrieve
+      description: Scope every query to the logged-in user in one place so no endpoint
+        can forget.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this wallet.
+        required: true
+      tags:
+      - wallets
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Wallet'
+          description: ''
+    put:
+      operationId: wallets_update
+      description: Scope every query to the logged-in user in one place so no endpoint
+        can forget.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this wallet.
+        required: true
+      tags:
+      - wallets
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WalletRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/WalletRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/WalletRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Wallet'
+          description: ''
+    patch:
+      operationId: wallets_partial_update
+      description: Scope every query to the logged-in user in one place so no endpoint
+        can forget.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this wallet.
+        required: true
+      tags:
+      - wallets
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedWalletRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedWalletRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedWalletRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Wallet'
+          description: ''
+    delete:
+      operationId: wallets_destroy
+      description: Scope every query to the logged-in user in one place so no endpoint
+        can forget.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this wallet.
+        required: true
+      tags:
+      - wallets
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+components:
+  schemas:
+    AdminKycOverrideRequest:
+      type: object
+      properties:
+        status:
+          $ref: '#/components/schemas/AdminKycOverrideStatusEnum'
+      required:
+      - status
+    AdminKycOverrideStatusEnum:
+      enum:
+      - not_started
+      - in_progress
+      - pending_review
+      - action_required
+      - approved
+      - rejected
+      - reverification_required
+      type: string
+      description: |-
+        * `not_started` - not_started
+        * `in_progress` - in_progress
+        * `pending_review` - pending_review
+        * `action_required` - action_required
+        * `approved` - approved
+        * `rejected` - rejected
+        * `reverification_required` - reverification_required
+    AdminUser:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        first_name:
+          type: string
+          maxLength: 100
+        last_name:
+          type: string
+          maxLength: 100
+        country:
+          type: string
+          description: ISO 3166-1 alpha-2, e.g. NG
+          maxLength: 2
+        kyc_status:
+          $ref: '#/components/schemas/KycStatusEnum'
+        email_verified:
+          type: boolean
+        date_joined:
+          type: string
+          format: date-time
+      required:
+      - email
+      - first_name
+      - id
+      - last_name
+    AuditLog:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        actor_id:
+          type: integer
+          nullable: true
+          readOnly: true
+        actor_email:
+          type: string
+          format: email
+          readOnly: true
+        action:
+          type: string
+          maxLength: 100
+        target_type:
+          type: string
+          maxLength: 100
+        target_id:
+          type: string
+          maxLength: 100
+        metadata: {}
+        ip:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - action
+      - actor_email
+      - actor_id
+      - created_at
+      - id
+    Bank:
+      type: object
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+      required:
+      - code
+      - name
+    Beneficiary:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          maxLength: 120
+        category:
+          $ref: '#/components/schemas/BeneficiaryCategoryEnum'
+        bank_code:
+          type: string
+          maxLength: 20
+        bank_name:
+          type: string
+          maxLength: 120
+        account_number_masked:
+          type: string
+          readOnly: true
+        account_name:
+          type: string
+          readOnly: true
+        narration:
+          type: string
+          maxLength: 120
+        rule_id:
+          type: integer
+          nullable: true
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - account_name
+      - account_number_masked
+      - bank_code
+      - category
+      - created_at
+      - id
+      - name
+      - rule_id
+    BeneficiaryCategoryEnum:
+      enum:
+      - family
+      - personal
+      - rent
+      - utilities
+      - education
+      - bills
+      - other
+      type: string
+      description: |-
+        * `family` - Family
+        * `personal` - Personal
+        * `rent` - Rent
+        * `utilities` - Utilities
+        * `education` - Education
+        * `bills` - Bills
+        * `other` - Other
+    BeneficiaryRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        category:
+          $ref: '#/components/schemas/BeneficiaryCategoryEnum'
+        bank_code:
+          type: string
+          minLength: 1
+          maxLength: 20
+        bank_name:
+          type: string
+          maxLength: 120
+        account_number:
+          type: string
+          writeOnly: true
+          minLength: 10
+          maxLength: 10
+        narration:
+          type: string
+          maxLength: 120
+      required:
+      - account_number
+      - bank_code
+      - category
+      - name
+    CollectionAccount:
+      type: object
+      properties:
+        account_number:
+          type: string
+          maxLength: 20
+        account_name:
+          type: string
+          maxLength: 160
+        bank_name:
+          type: string
+          maxLength: 120
+        balance_kobo:
+          type: integer
+          readOnly: true
+      required:
+      - account_name
+      - account_number
+      - balance_kobo
+      - bank_name
+    DestinationTypeEnum:
+      enum:
+      - wallet
+      - beneficiary
+      type: string
+      description: |-
+        * `wallet` - wallet
+        * `beneficiary` - beneficiary
+    EmailOnlyRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+          minLength: 1
+      required:
+      - email
+    Execution:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        reference:
+          type: string
+          maxLength: 100
+        trigger:
+          $ref: '#/components/schemas/TriggerEnum'
+        status:
+          $ref: '#/components/schemas/ExecutionStatusEnum'
+        salary_payment_id:
+          type: integer
+          readOnly: true
+        salary_amount_kobo:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          format: int64
+        allocated_kobo:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          format: int64
+        remaining_kobo:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          format: int64
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        completed_at:
+          type: string
+          format: date-time
+          nullable: true
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExecutionItem'
+          readOnly: true
+      required:
+      - created_at
+      - id
+      - items
+      - reference
+      - salary_amount_kobo
+      - salary_payment_id
+    ExecutionItem:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        rule_id:
+          type: integer
+          readOnly: true
+        rule_name:
+          type: string
+          maxLength: 120
+        destination_type:
+          type: string
+          maxLength: 12
+        destination_name:
+          type: string
+          maxLength: 160
+        priority:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        requested_kobo:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          format: int64
+        available_kobo:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          format: int64
+        allocated_kobo:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          format: int64
+        status:
+          $ref: '#/components/schemas/ExecutionItemStatusEnum'
+        reason:
+          type: string
+          maxLength: 100
+        transfer_status:
+          type: string
+          nullable: true
+          readOnly: true
+      required:
+      - destination_name
+      - destination_type
+      - id
+      - priority
+      - requested_kobo
+      - rule_id
+      - rule_name
+      - status
+      - transfer_status
+    ExecutionItemStatusEnum:
+      enum:
+      - success
+      - pending
+      - failed
+      - skipped
+      type: string
+      description: |-
+        * `success` - Success
+        * `pending` - Pending
+        * `failed` - Failed
+        * `skipped` - Skipped
+    ExecutionStatusEnum:
+      enum:
+      - successful
+      - partially_completed
+      - failed
+      - pending
+      type: string
+      description: |-
+        * `successful` - Successful
+        * `partially_completed` - Partially Completed
+        * `failed` - Failed
+        * `pending` - Pending
+    IdTypeEnum:
+      enum:
+      - bvn
+      - nin
+      type: string
+      description: |-
+        * `bvn` - bvn
+        * `nin` - nin
+    KycStatusEnum:
+      enum:
+      - not_started
+      - in_progress
+      - pending_review
+      - action_required
+      - approved
+      - rejected
+      - reverification_required
+      type: string
+      description: |-
+        * `not_started` - Not Started
+        * `in_progress` - In Progress
+        * `pending_review` - Pending Review
+        * `action_required` - Action Required
+        * `approved` - Approved
+        * `rejected` - Rejected
+        * `reverification_required` - Reverification Required
+    LoginRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          writeOnly: true
+          minLength: 1
+        password:
+          type: string
+          writeOnly: true
+          minLength: 1
+      required:
+      - email
+      - password
+    Me:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        email:
+          type: string
+          format: email
+          readOnly: true
+        first_name:
+          type: string
+          maxLength: 100
+        last_name:
+          type: string
+          maxLength: 100
+        phone:
+          type: string
+          maxLength: 20
+        country:
+          type: string
+          description: ISO 3166-1 alpha-2, e.g. NG
+          maxLength: 2
+        expected_salary_day:
+          type: integer
+          maximum: 31
+          minimum: 1
+          nullable: true
+        email_verified:
+          type: boolean
+          readOnly: true
+        kyc_status:
+          allOf:
+          - $ref: '#/components/schemas/KycStatusEnum'
+          readOnly: true
+        is_staff:
+          type: boolean
+          readOnly: true
+      required:
+      - email
+      - email_verified
+      - first_name
+      - id
+      - is_staff
+      - kyc_status
+      - last_name
+    MethodEnum:
+      enum:
+      - fixed
+      - percent
+      type: string
+      description: |-
+        * `fixed` - Fixed
+        * `percent` - Percent
+    Notification:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        kind:
+          type: string
+          readOnly: true
+        title:
+          type: string
+          readOnly: true
+        body:
+          type: string
+          readOnly: true
+        read:
+          type: boolean
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - body
+      - created_at
+      - id
+      - kind
+      - read
+      - title
+    PaginatedAdminUserList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminUser'
+    PaginatedAuditLogList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditLog'
+    PaginatedBeneficiaryList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Beneficiary'
+    PaginatedExecutionList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Execution'
+    PaginatedNotificationList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Notification'
+    PaginatedRuleList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Rule'
+    PaginatedSalaryPaymentList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/SalaryPayment'
+    PaginatedTransactionList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Transaction'
+    PaginatedWalletList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Wallet'
+    PasswordResetConfirmRequest:
+      type: object
+      properties:
+        uid:
+          type: string
+          minLength: 1
+        token:
+          type: string
+          minLength: 1
+        new_password:
+          type: string
+          writeOnly: true
+          minLength: 1
+      required:
+      - new_password
+      - token
+      - uid
+    PatchedBeneficiaryRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        category:
+          $ref: '#/components/schemas/BeneficiaryCategoryEnum'
+        bank_code:
+          type: string
+          minLength: 1
+          maxLength: 20
+        bank_name:
+          type: string
+          maxLength: 120
+        account_number:
+          type: string
+          writeOnly: true
+          minLength: 10
+          maxLength: 10
+        narration:
+          type: string
+          maxLength: 120
+    PatchedMeRequest:
+      type: object
+      properties:
+        first_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        last_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        phone:
+          type: string
+          maxLength: 20
+        country:
+          type: string
+          description: ISO 3166-1 alpha-2, e.g. NG
+          maxLength: 2
+        expected_salary_day:
+          type: integer
+          maximum: 31
+          minimum: 1
+          nullable: true
+    PatchedRuleRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        destination_type:
+          allOf:
+          - $ref: '#/components/schemas/DestinationTypeEnum'
+          writeOnly: true
+        destination_id:
+          type: integer
+          writeOnly: true
+        method:
+          $ref: '#/components/schemas/MethodEnum'
+        amount_kobo:
+          type: integer
+          minimum: 1
+          nullable: true
+        percent_bps:
+          type: integer
+          maximum: 10000
+          minimum: 1
+          nullable: true
+          description: Basis points. 1000 = 10%.
+        priority:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          description: 1 runs first, 10 runs last
+        status:
+          $ref: '#/components/schemas/RuleStatusEnum'
+    PatchedWalletRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        category:
+          $ref: '#/components/schemas/WalletCategoryEnum'
+        target_kobo:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          format: int64
+          nullable: true
+        description:
+          type: string
+          maxLength: 255
+    PayInRequest:
+      type: object
+      properties:
+        user_id:
+          type: integer
+        amount_kobo:
+          type: integer
+          minimum: 100
+      required:
+      - amount_kobo
+      - user_id
+    RegisterRequest:
+      type: object
+      properties:
+        first_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        last_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        email:
+          type: string
+          format: email
+          minLength: 1
+        password:
+          type: string
+          writeOnly: true
+          minLength: 1
+        confirm_password:
+          type: string
+          writeOnly: true
+          minLength: 1
+      required:
+      - confirm_password
+      - email
+      - first_name
+      - last_name
+      - password
+    Rule:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          maxLength: 120
+        method:
+          $ref: '#/components/schemas/MethodEnum'
+        amount_kobo:
+          type: integer
+          minimum: 1
+          nullable: true
+        percent_bps:
+          type: integer
+          maximum: 10000
+          minimum: 1
+          nullable: true
+          description: Basis points. 1000 = 10%.
+        priority:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          description: 1 runs first, 10 runs last
+        status:
+          $ref: '#/components/schemas/RuleStatusEnum'
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - id
+      - method
+      - name
+      - priority
+    RuleRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        destination_type:
+          allOf:
+          - $ref: '#/components/schemas/DestinationTypeEnum'
+          writeOnly: true
+        destination_id:
+          type: integer
+          writeOnly: true
+        method:
+          $ref: '#/components/schemas/MethodEnum'
+        amount_kobo:
+          type: integer
+          minimum: 1
+          nullable: true
+        percent_bps:
+          type: integer
+          maximum: 10000
+          minimum: 1
+          nullable: true
+          description: Basis points. 1000 = 10%.
+        priority:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          description: 1 runs first, 10 runs last
+        status:
+          $ref: '#/components/schemas/RuleStatusEnum'
+      required:
+      - destination_id
+      - destination_type
+      - method
+      - name
+      - priority
+    RuleStatusEnum:
+      enum:
+      - draft
+      - active
+      - paused
+      - deleted
+      type: string
+      description: |-
+        * `draft` - Draft
+        * `active` - Active
+        * `paused` - Paused
+        * `deleted` - Deleted
+    SalaryPayment:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        user_id:
+          type: integer
+          readOnly: true
+        user_email:
+          type: string
+          format: email
+          readOnly: true
+        amount_kobo:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          format: int64
+        currency:
+          type: string
+          maxLength: 3
+        source:
+          $ref: '#/components/schemas/SourceEnum'
+        provider:
+          type: string
+          maxLength: 30
+        provider_reference:
+          type: string
+          maxLength: 200
+        initiated_by_id:
+          type: integer
+          nullable: true
+          readOnly: true
+        execution_status:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - amount_kobo
+      - created_at
+      - execution_status
+      - id
+      - initiated_by_id
+      - provider
+      - user_email
+      - user_id
+    SimulateRequest:
+      type: object
+      properties:
+        salary_kobo:
+          type: integer
+          minimum: 1
+      required:
+      - salary_kobo
+    SourceEnum:
+      enum:
+      - live
+      - admin_test
+      type: string
+      description: |-
+        * `live` - Live
+        * `admin_test` - Admin Test
+    StartKycRequest:
+      type: object
+      properties:
+        id_type:
+          $ref: '#/components/schemas/IdTypeEnum'
+        id_number:
+          type: string
+          writeOnly: true
+          minLength: 1
+          pattern: ^\d{11}$
+      required:
+      - id_number
+      - id_type
+    TokenRefresh:
+      type: object
+      properties:
+        access:
+          type: string
+          readOnly: true
+      required:
+      - access
+    TokenRefreshRequest:
+      type: object
+      properties:
+        refresh:
+          type: string
+          writeOnly: true
+          minLength: 1
+      required:
+      - refresh
+    Transaction:
+      type: object
+      properties:
+        reference:
+          type: string
+          maxLength: 200
+        type:
+          $ref: '#/components/schemas/TypeEnum'
+        description:
+          type: string
+          maxLength: 255
+        amount_kobo:
+          type: integer
+          readOnly: true
+        currency:
+          type: string
+          maxLength: 3
+        source:
+          type: string
+          readOnly: true
+        destination:
+          type: string
+          readOnly: true
+        status:
+          type: string
+          readOnly: true
+        execution_id:
+          type: integer
+          readOnly: true
+        rule_id:
+          type: integer
+          readOnly: true
+        salary_payment_id:
+          type: integer
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - amount_kobo
+      - created_at
+      - destination
+      - execution_id
+      - reference
+      - rule_id
+      - salary_payment_id
+      - source
+      - status
+      - type
+    TriggerEnum:
+      enum:
+      - auto
+      - manual
+      type: string
+      description: |-
+        * `auto` - Auto
+        * `manual` - Manual
+    TypeEnum:
+      enum:
+      - credit
+      - allocate
+      - reserve
+      - settle
+      - release
+      - reversal
+      type: string
+      description: |-
+        * `credit` - Salary received
+        * `allocate` - Wallet allocation
+        * `reserve` - Transfer reserved
+        * `settle` - Transfer completed
+        * `release` - Transfer failed, funds returned
+        * `reversal` - Transfer reversed
+    VerifyEmailRequest:
+      type: object
+      properties:
+        token:
+          type: string
+          minLength: 1
+      required:
+      - token
+    Wallet:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          maxLength: 120
+        category:
+          $ref: '#/components/schemas/WalletCategoryEnum'
+        target_kobo:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          format: int64
+          nullable: true
+        description:
+          type: string
+          maxLength: 255
+        currency:
+          type: string
+          readOnly: true
+          default: NGN
+        balance_kobo:
+          type: integer
+          readOnly: true
+        total_allocated_kobo:
+          type: integer
+          readOnly: true
+        target_progress_percent:
+          type: integer
+          nullable: true
+          readOnly: true
+        rule_id:
+          type: integer
+          nullable: true
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - balance_kobo
+      - category
+      - created_at
+      - currency
+      - id
+      - name
+      - rule_id
+      - target_progress_percent
+      - total_allocated_kobo
+    WalletCategoryEnum:
+      enum:
+      - savings
+      - emergency
+      - rent
+      - bills
+      - education
+      - travel
+      - investment
+      - other
+      type: string
+      description: |-
+        * `savings` - Savings
+        * `emergency` - Emergency
+        * `rent` - Rent
+        * `bills` - Bills
+        * `education` - Education
+        * `travel` - Travel
+        * `investment` - Investment
+        * `other` - Other
+    WalletRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        category:
+          $ref: '#/components/schemas/WalletCategoryEnum'
+        target_kobo:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: -9223372036854775808
+          format: int64
+          nullable: true
+        description:
+          type: string
+          maxLength: 255
+      required:
+      - category
+      - name
+  securitySchemes:
+    jwtAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
