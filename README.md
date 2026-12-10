@@ -6,7 +6,7 @@ double-entry ledger, safe retries and no double payments. Consumed by separate w
 * **Live API:** https://paysplit-xrad.onrender.com   * **Swagger docs:** https://paysplit-xrad.onrender.com/api/docs/   * **Health check:** https://paysplit-xrad.onrender.com/api/health/
 * **OpenAPI file:** [`openapi.yaml`](openapi.yaml)   * **curl examples:** [`docs/curl-examples.md`](docs/curl-examples.md)   * **Demo script:** [`docs/demo-script.md`](docs/demo-script.md)
 * **Stack:** Python 3.12, Django 5.2 + Django REST Framework, PostgreSQL on Neon, Paystack sandbox (payments), Dojah (Nigeria KYC, not yet verified), drf-spectacular (OpenAPI), deployed on Render (free web service). Reasons: [`docs/tool-choice.md`](docs/tool-choice.md)
-
+* **Demo video:** https://streamable.com/jfyk22
 > The live API runs on a free Render instance that sleeps after about 15 minutes without traffic. The first request after a quiet spell can take about a minute. Open `/api/health/` first.
 
 ## Honest status (read this first)
