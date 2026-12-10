@@ -165,13 +165,19 @@ class RuleSerializer(serializers.ModelSerializer):
 # ----------------------------------------------------------------- executions
 class ExecutionItemSerializer(serializers.ModelSerializer):
     transfer_status = serializers.SerializerMethodField()
+    transfer_message = serializers.SerializerMethodField()
 
     class Meta:
         model = SplitExecutionItem
         fields = [
             "id", "rule_id", "rule_name", "destination_type", "destination_name", "priority",
             "requested_kobo", "available_kobo", "allocated_kobo", "status", "reason", "transfer_status",
+            "transfer_message",
         ]
+
+    def get_transfer_message(self, obj) -> "str | None":
+        t = getattr(obj, "transfer", None)
+        return t.user_message if t else None
 
     def get_transfer_status(self, obj) -> "str | None":
         t = getattr(obj, "transfer", None)

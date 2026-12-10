@@ -259,3 +259,56 @@ class SimulatedSalaryAccountTests(BaseTest):
             self.assertTrue(simulation_allowed(SimpleNamespace(name="paystack")))
         with self.settings(SIMULATE_SALARY_ACCOUNT_IF_UNAVAILABLE=False, PAYSTACK_SECRET_KEY="sk_test_abc"):
             self.assertFalse(simulation_allowed(SimpleNamespace(name="paystack")))
+
+
+class StatementAndFailureReasonTests(BaseTest):
+    def setUp(self):
+        super().setUp()
+        self.a = self.make_user("sa@example.com")
+        self.b = self.make_user("sb@example.com", first_name="Bola")
+        self.ca, self.cb = self.client_for(self.a), self.client_for(self.b)
+
+    def test_statement_json_totals_reconcile_and_csv_matches(self):
+        import csv as csvmod
+        import io
+
+        w = self.make_wallet(self.ca, "=HYPERLINK(\"http://evil\")")  # hostile wallet name
+        self.make_rule(self.ca, "wallet", w, "fixed", 1000 * NAIRA, 1)
+        self.pay_in(self.a, 5000 * NAIRA)
+        j = self.ca.get("/api/statements").data
+        self.assertEqual(j["totals"]["salary_received_kobo"], 5000 * NAIRA)
+        self.assertEqual(j["totals"]["allocated_to_wallets_kobo"], 1000 * NAIRA)
+        self.assertEqual(j["count"], 2)
+        r = self.ca.get("/api/statements?format=csv")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("text/csv", r["Content-Type"])
+        self.assertIn("attachment", r["Content-Disposition"])
+        rows = list(csvmod.reader(io.StringIO(r.content.decode())))
+        self.assertEqual(rows[0][0], "date")
+        self.assertEqual(len(rows) - 1, j["count"])
+        credit = next(x for x in rows[1:] if x[2] == "credit")
+        self.assertEqual((credit[6], credit[7]), ("5000.00", str(5000 * NAIRA)))
+        # no cell may start with a formula character
+        for row in rows[1:]:
+            for cell in row[1:6]:
+                self.assertNotIn(cell[:1], ("=", "+", "@"), cell)
+
+    def test_statement_is_private_and_validates_dates(self):
+        w = self.make_wallet(self.ca)
+        self.make_rule(self.ca, "wallet", w, "fixed", 1000 * NAIRA, 1)
+        self.pay_in(self.a, 5000 * NAIRA)
+        self.assertEqual(self.cb.get("/api/statements").data["count"], 0)
+        self.assertEqual(self.ca.get("/api/statements?from=2999-01-01&to=2999-01-31").data["count"], 0)
+        self.assertEqual(self.ca.get("/api/statements?from=nonsense").status_code, 400)
+        self.assertEqual(self.ca.get("/api/statements?from=2026-12-31&to=2026-01-01").status_code, 400)
+        self.assertEqual(self.ca.get("/api/statements?from=2020-01-01&to=2026-12-31").status_code, 400)
+
+    def test_failed_transfer_shows_friendly_reason_not_the_provider_text(self):
+        ben = self.make_beneficiary(self.ca)
+        self.make_rule(self.ca, "beneficiary", ben, "fixed", 1000 * NAIRA, 1)
+        self.provider.send_script = ["rejected"]  # fake provider says: "Insufficient balance"
+        self.pay_in(self.a, 5000 * NAIRA)
+        item = self.ca.get("/api/executions").data["results"][0]["items"][0]
+        self.assertEqual(item["transfer_status"], "failed")
+        self.assertIn("returned to your salary account", item["transfer_message"])
+        self.assertNotIn("Insufficient balance", item["transfer_message"])

@@ -87,6 +87,20 @@ class Transfer(models.Model):
         constraints = [models.CheckConstraint(condition=Q(amount_kobo__gt=0), name="transfer_amount_positive")]
 
     @property
+    def user_message(self) -> str:
+        """Plain-language explanation for the account holder. Never shows the provider's raw message."""
+        if self.status == self.Status.SUCCESS:
+            return ""
+        if self.needs_review:
+            return "We are reviewing this transfer and will update you. Your funds are safe."
+        if self.status in (self.Status.FAILED, self.Status.REVERSED):
+            if "gave up" in (self.last_error or ""):
+                return ("We could not reach the payment provider after several attempts. "
+                        "Your money was returned to your salary account.")
+            return "The payment provider declined this transfer. Your money was returned to your salary account."
+        return "This transfer is still being confirmed. We will update you when it completes."
+
+    @property
     def public_status(self):
         """The four-status vocabulary clients see. An uncertain result is never shown as failed."""
         return {

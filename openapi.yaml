@@ -960,6 +960,48 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/statements:
+    get:
+      operationId: statements_retrieve
+      description: |-
+        Account statement for a period. JSON by default (rows plus totals); add ?format=csv to download a CSV.
+
+        Totals are sums of the same rows, so they always reconcile with the transaction list.
+      parameters:
+      - in: query
+        name: format
+        schema:
+          type: string
+          enum:
+          - csv
+          - json
+        description: csv downloads a file
+      - in: query
+        name: from
+        schema:
+          type: string
+        description: 'YYYY-MM-DD, default: first day of this month'
+      - in: query
+        name: to
+        schema:
+          type: string
+        description: 'YYYY-MM-DD, default: today'
+      tags:
+      - statements
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+            text/csv:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/transactions:
     get:
       operationId: transactions_list
@@ -1423,11 +1465,15 @@ components:
         balance_kobo:
           type: integer
           readOnly: true
+        simulated:
+          type: boolean
+          readOnly: true
       required:
       - account_name
       - account_number
       - balance_kobo
       - bank_name
+      - simulated
     DestinationTypeEnum:
       enum:
       - wallet
@@ -1543,6 +1589,10 @@ components:
           type: string
           nullable: true
           readOnly: true
+        transfer_message:
+          type: string
+          nullable: true
+          readOnly: true
       required:
       - destination_name
       - destination_type
@@ -1552,6 +1602,7 @@ components:
       - rule_id
       - rule_name
       - status
+      - transfer_message
       - transfer_status
     ExecutionItemStatusEnum:
       enum:
