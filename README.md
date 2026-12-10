@@ -19,6 +19,7 @@ Exercised by hand against https://paysplit-xrad.onrender.com with a real Paystac
 * Creating a beneficiary calls Paystack's account lookup. Paystack's test mode only accepts its documented test account (Zenith Bank, code `057`, account `1000000001`), which resolved successfully.
 * Creating a wallet, rules (fixed amounts, priorities), the split simulation, and an **admin test pay-in** that split the salary, followed by the dashboard, executions and reconciliation views.
 * Database migrations ran on Neon, and the Render service reads `DATABASE_URL` from its environment.
+* The recovery job is called by cron-job.org (`POST /api/internal/run-recovery` every 5 minutes with the `X-Cron-Secret` header). Two scheduled runs returned 200. The first manual call failed with an HTML error page from Render while the free instance was waking after a deploy, and succeeded once it was awake. The jobs are idempotent, so a missed or repeated run is harmless.
 
 ### Verified by automated tests (run locally, not on Render)
 64 tests pass on SQLite and on PostgreSQL 16, including real concurrency tests (six identical webhooks delivered at the same instant produce one credit and one split) and a test that the **database itself** refuses UPDATE/DELETE on ledger rows. The statement endpoint (JSON and CSV, with spreadsheet-formula protection) and the plain-language transfer failure reason are covered by these tests. The three PostgreSQL-only tests are skipped on SQLite.
@@ -32,7 +33,6 @@ Exercised by hand against https://paysplit-xrad.onrender.com with a real Paystac
 | Paystack webhook delivery | The webhook URL is configured in the Paystack test dashboard. No real Paystack event has reached the app yet, because the salary pay-in was simulated and no transfer succeeded. Signature checking and duplicate handling are covered by automated tests. |
 | Dojah KYC adapter (`kyc/providers/dojah.py`) | **Not run against the sandbox.** The Dojah sandbox would not let me start (I could not complete its onboarding), so for the demo the customer's KYC status was set to `approved` by hand in the Django admin (`/django-admin/`). The adapter was written from memory of Dojah's docs and every URL and field needs checking. |
 | Liveness check | **Not implemented.** With `KYC_LIVENESS_REQUIRED=false` an identity match would approve the user. |
-| Recovery job (cron) | Set up on cron-job.org: `POST /api/internal/run-recovery` every 5 minutes with the `X-Cron-Secret` header. Two scheduled runs have succeeded. The first manual call failed with an HTML error page from Render while the free instance was waking after a deploy, and calls succeeded once it was awake. The jobs are idempotent, so a missed or repeated run is harmless. |
 | Cut for the timebox | PDF statements (CSV and JSON statements and a JSON receipt exist), international KYC, MFA, user data export, Wallet-to-salary-account movement, the monthly split summary and login-alert emails (other emails print to the server log unless an email provider is configured), push/SMS. |
 | `render.yaml` | Not used. The service was configured by hand in the Render dashboard (build and start commands below). |
 
