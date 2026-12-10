@@ -3,25 +3,52 @@
 API and engine that route a user's incoming salary into wallets and bank transfers by user-defined rules, with a
 double-entry ledger, safe retries and no double payments. Consumed by separate web and mobile clients.
 
-* **Live API:** `<paste your deployed URL here>`   * **Docs (Swagger):** `<URL>/api/docs/`   * **OpenAPI file:** [`openapi.yaml`](openapi.yaml)
-* **Stack:** Python 3.12, Django 5.2 + Django REST Framework, PostgreSQL (Neon/Supabase), Paystack (payments), Dojah (Nigeria KYC), drf-spectacular (OpenAPI). Reasons: [`docs/tool-choice.md`](docs/tool-choice.md)
+* **Live API:** https://paysplit-xrad.onrender.com   * **Swagger docs:** https://paysplit-xrad.onrender.com/api/docs/   * **Health check:** https://paysplit-xrad.onrender.com/api/health/
+* **OpenAPI file:** [`openapi.yaml`](openapi.yaml)   * **curl examples:** [`docs/curl-examples.md`](docs/curl-examples.md)
+* **Stack:** Python 3.12, Django 5.2 + Django REST Framework, PostgreSQL on Neon, Paystack sandbox (payments), Dojah (Nigeria KYC, not yet verified), drf-spectacular (OpenAPI), deployed on Render (free web service). Reasons: [`docs/tool-choice.md`](docs/tool-choice.md)
+
+> The live API runs on a free Render instance that sleeps after about 15 minutes without traffic. The first request after a quiet spell can take about a minute. Open `/api/health/` first.
 
 ## Honest status (read this first)
 
+### Verified working on the live deployment
+Exercised by hand against https://paysplit-xrad.onrender.com with a real Paystack **test** key and a Neon database:
+
+* Admin and customer login (JWT), Swagger UI, health check.
+* `GET /api/banks` returns Paystack's bank list (the secret key and the connection to Paystack work from Render).
+* Creating a beneficiary calls Paystack's account lookup. Paystack's test mode only accepts its documented test account (Zenith Bank, code `057`, account `1000000001`), which resolved successfully.
+* Creating a wallet, rules (fixed amounts, priorities), the split simulation, and an **admin test pay-in** that split the salary, followed by the dashboard, executions and reconciliation views.
+* Database migrations ran on Neon, and the Render service reads `DATABASE_URL` from its environment.
+
+### Verified by automated tests (run locally, not on Render)
+61 tests pass on SQLite and on PostgreSQL 16, including real concurrency tests (six identical webhooks delivered at the same instant produce one credit and one split) and a test that the **database itself** refuses UPDATE/DELETE on ledger rows.
+
+### Not verified, simulated or not done
 | Area | State |
 |---|---|
-| Split engine, ledger, webhooks, transfers, scheduler jobs, access control, API | **Built and tested.** 58 automated tests pass on SQLite and on PostgreSQL 16, including real concurrency tests and database-level ledger protection. |
-| Paystack adapter (`payments/providers/paystack.py`) | **Written from the public docs, NOT yet run against the live Paystack sandbox.** Every endpoint/field marked `VERIFY` must be checked. Your first job after deploying. |
-| Dojah KYC adapter (`kyc/providers/dojah.py`) | **Written from memory of the docs, NOT run against the sandbox.** Verify URLs, headers and response fields. |
-| Paystack virtual accounts (salary pay-in) | Paystack enables Dedicated Virtual Accounts per business; a fresh test business may get "Dedicated NUBAN is not available for your business". Either ask Paystack support to enable it, or set `SIMULATE_SALARY_ACCOUNT_IF_UNAVAILABLE=true` (test keys only): PaySplit then creates a clearly labelled **simulated** salary account (`"simulated": true`) and the admin test pay-in drives the real webhook path. Say this honestly in your demo. Transfers to beneficiaries still use the real Paystack sandbox. |
-| Liveness check | **Not implemented.** With `KYC_LIVENESS_REQUIRED=false` an identity match approves the user. Add a second step behind the same interface if you need it. |
-| Cut for the timebox | PDF/CSV statements (JSON receipt exists), international KYC, MFA, user data export, Wallet-to-salary-account movement, most email types, push/SMS. |
-| Deployment files (`render.yaml`, `Procfile`) | Not tested on a real host. |
+| Paystack virtual (salary) account | Paystack answered "Dedicated NUBAN is not available for your business" for this test business. The deployment runs with `SIMULATE_SALARY_ACCOUNT_IF_UNAVAILABLE=true`, so the salary account is a clearly labelled **simulated** account (`"simulated": true`, account number starts with `99`). It only works with a `sk_test_` key. |
+| Salary arrival | Driven by the admin test pay-in, which builds a signed provider-style event and runs it through the **same** webhook code a real salary uses (signature check, duplicate protection, ledger credit, split). No real bank transfer was made into a virtual account. |
+| Beneficiary transfer to the Paystack sandbox | `<<CONFIRM: write the status you saw for the transfer (success / pending / failed) and whether Paystack's transfer.success webhook arrived>>` |
+| Paystack webhook delivery | `<<CONFIRM: say whether you set the webhook URL in the Paystack dashboard and whether you received a real event>>` |
+| Dojah KYC adapter (`kyc/providers/dojah.py`) | **Not run against the sandbox.** For the demo, the customer's KYC status was set to `approved` by hand in the Django admin (`/django-admin/`). The adapter was written from memory of Dojah's docs and every URL and field needs checking. |
+| Liveness check | **Not implemented.** With `KYC_LIVENESS_REQUIRED=false` an identity match would approve the user. |
+| Recovery job (cron) | `<<CONFIRM: say whether the cron-job.org job is set up and calling /api/internal/run-recovery every 5 minutes>>` |
+| Cut for the timebox | PDF/CSV statements (a JSON receipt exists), international KYC, MFA, user data export, Wallet-to-salary-account movement, most email types, push/SMS. |
+| `render.yaml` | Not used. The service was configured by hand in the Render dashboard (build and start commands below). |
 
-The `fake` providers (`PAYMENT_PROVIDER=fake`, `KYC_PROVIDER=fake`) exist for tests and offline demos only. The assessment requires real sandbox integrations: switch to `paystack` / `dojah` before submitting.
+The `fake` providers (`PAYMENT_PROVIDER=fake`, `KYC_PROVIDER=fake`) exist for tests and offline demos only. The live deployment uses `PAYMENT_PROVIDER=paystack`.
+
+## Try the live API
+
+1. Open `/api/health/` (should show `{"status":"ok"}`), then `/api/docs/`.
+2. `POST /api/auth/login` with an account's email and password, copy the `access` value, click **Authorize** and paste it (token only, no quotes). Access tokens last 15 minutes, so log in again if you see `token_not_valid`.
+3. Follow the flow in [`docs/curl-examples.md`](docs/curl-examples.md): KYC, salary account, wallet, beneficiary, rules, `POST /api/splits/simulate`, admin `POST /api/admin/pay-ins`, then `GET /api/dashboard` and `GET /api/admin/reconciliation`.
+
+Money values are integers in kobo: 200,000 naira is `20000000`. Percentages are basis points: `1000` is 10%.
 
 ## Run it locally (2 minutes, no accounts needed)
 
+macOS / Linux:
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
@@ -30,23 +57,32 @@ python manage.py migrate
 python manage.py seed_demo          # creates admin@paysplit.test and ada@paysplit.test
 python manage.py runserver
 ```
-Open http://127.0.0.1:8000/api/docs/ . Walk through the flow with [`docs/curl-examples.md`](docs/curl-examples.md)
-(register-free: it logs in as the seeded users). In fake KYC mode, BVN `11111111111` approves, `00000000000` rejects.
+
+Windows PowerShell (set the variables one per line, then run the same `migrate`, `seed_demo` and `runserver` commands):
+```powershell
+python -m venv .venv ; .venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+$env:DEBUG="true"
+$env:PAYMENT_PROVIDER="fake"
+$env:KYC_PROVIDER="fake"
+$env:CRON_SECRET="demo-cron"
+```
+
+Open http://127.0.0.1:8000/api/docs/. In fake KYC mode, BVN `11111111111` approves and `00000000000` rejects.
 
 Run the tests: `python manage.py test` (add `DATABASE_URL=postgres://...` to also run the Postgres-only tests).
 
-## Going real (Paystack + Dojah + Neon + a free host)
+## Deploying (what was actually done)
 
-1. **Neon** (or Supabase): create a Postgres database, copy the connection string into `DATABASE_URL`.
-2. **Paystack**: create a test-mode account, copy the **test secret key** into `PAYSTACK_SECRET_KEY`. In the dashboard: disable transfer OTP for test mode, and set the webhook URL to `https://<your-host>/api/webhooks/payments`. Check that your test account can create dedicated virtual accounts; if not, see "Pay-in without virtual accounts" below.
-3. **Dojah** sandbox: set `DOJAH_APP_ID`, `DOJAH_SECRET_KEY`, `KYC_PROVIDER=dojah`.
-4. **Deploy** (Render example in `render.yaml`): set the env vars from `.env.example`, `DEBUG=false`, a long random `SECRET_KEY`.
-5. **Cron**: a free external cron (for example cron-job.org) calls `POST https://<host>/api/internal/run-recovery` every 5 minutes with header `X-Cron-Secret: <CRON_SECRET>`. This is the safety net, not the main trigger. Free hosts that sleep may delay it; that is acceptable by design.
-6. Create an admin: `python manage.py createsuperuser`. For demos only, `ENABLE_ADMIN_KYC_OVERRIDE=true` lets an admin set a user's KYC status via `POST /api/admin/users/{id}/kyc-status`.
-
-**Pay-in without virtual accounts.** The admin test pay-in (`POST /api/admin/pay-ins`) builds a signed provider-style event and
-pushes it through the *same* webhook code a real salary uses (signature check, de-duplication, ledger credit, split). So the
-whole flow can be demonstrated even if the sandbox cannot simulate a bank transfer. Say so honestly in your demo.
+1. **Neon** Postgres: copy the direct (non-pooled) connection string, ending in `?sslmode=require`, into `DATABASE_URL`.
+2. **Render** web service, free plan:
+   * Build command: `pip install -r requirements.txt && python manage.py collectstatic --noinput && python manage.py migrate`
+   * Start command: `gunicorn paysplit.wsgi --workers 2 --timeout 60`
+   * Environment: see [`.env.example`](.env.example). Required: `SECRET_KEY`, `DEBUG=false`, `DATABASE_URL`, `PAYSTACK_SECRET_KEY` (a **test** key), `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`, `CRON_SECRET`.
+   * Sandbox-only: `SIMULATE_SALARY_ACCOUNT_IF_UNAVAILABLE=true` (see the table above).
+3. **Paystack** dashboard (test mode): webhook URL `https://paysplit-xrad.onrender.com/api/webhooks/payments`, transfer OTP disabled, and the IP whitelist left empty (Render's free tier has no fixed outbound IP). Do not enable the newer webhook signing secret: this version verifies the `x-paystack-signature` header only.
+4. **Cron**: a free external cron calls `POST /api/internal/run-recovery` every 5 minutes with header `X-Cron-Secret: <CRON_SECRET>`. It is the safety net, not the main trigger.
+5. **Admin account**: created with `python manage.py createsuperuser` against the Neon database. `ENABLE_ADMIN_KYC_OVERRIDE=true` lets an admin set a user's KYC status through the API for demos; keep it off otherwise.
 
 ## How it works (approach)
 
@@ -83,7 +119,7 @@ Full design decisions (with status DECIDED / RECOMMENDED / VERIFY): [`docs/specs
 | Balanced, immutable, idempotent ledger | `tests/test_ledger.py` |
 | Bad/tampered signature saves nothing, duplicates create one credit, crash recovery, KYC-gated splitting | `tests/test_webhook_and_split.py` |
 | Timeout, lost request, provider paid-but-we-never-heard, rejection, reversal, never double-pay | `tests/test_transfers.py` |
-| Cross-user access, KYC guard, validation, history, dashboard, admin pay-in | `tests/test_api_access.py` |
+| Cross-user access, KYC guard, validation, history, dashboard, admin pay-in, simulated salary account safety | `tests/test_api_access.py` |
 | DB refuses UPDATE/DELETE on ledger; 6 simultaneous identical webhooks produce one credit and one split | `tests/test_postgres_only.py` |
 
 ## API overview
@@ -107,6 +143,8 @@ Full detail in Swagger (`/api/docs/`) and `openapi.yaml`. Amounts are `*_kobo` i
 
 * Any confirmed pay-in to a user's collection account counts as "salary" (the PRD leaves salary identification open).
 * Rules cannot be checked against income at save time (the PRD stores an expected salary *date*, not an *amount*); over-allocation is handled at execution by skipping, and active percentage rules are capped at 100% in total.
+* Paystack's newer `Paystack-Signature` header (with a `whsec_` signing secret) is not supported yet; only the older `x-paystack-signature` is verified.
 * Throttling uses Django's in-process cache: with several server processes the limits apply per process. Use Redis for a shared limit.
 * Webhook payloads are stored as received for reconciliation. They can contain customer details; restrict database access accordingly.
-* No automatic currency conversion or fees: everything is NGN, provider fees are ignored.
+* No currency conversion or fees: everything is NGN, provider fees are ignored.
+* Free-tier hosting sleeps when idle, and the free web service's filesystem is wiped on restart. PaySplit keeps no state on disk; all state is in Neon.
