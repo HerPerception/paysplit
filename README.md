@@ -4,7 +4,7 @@ API and engine that route a user's incoming salary into wallets and bank transfe
 double-entry ledger, safe retries and no double payments. Consumed by separate web and mobile clients.
 
 * **Live API:** https://paysplit-xrad.onrender.com   * **Swagger docs:** https://paysplit-xrad.onrender.com/api/docs/   * **Health check:** https://paysplit-xrad.onrender.com/api/health/
-* **OpenAPI file:** [`openapi.yaml`](openapi.yaml)   * **curl examples:** [`docs/curl-examples.md`](docs/curl-examples.md)
+* **OpenAPI file:** [`openapi.yaml`](openapi.yaml)   * **curl examples:** [`docs/curl-examples.md`](docs/curl-examples.md)   * **Demo script:** [`docs/demo-script.md`](docs/demo-script.md)
 * **Stack:** Python 3.12, Django 5.2 + Django REST Framework, PostgreSQL on Neon, Paystack sandbox (payments), Dojah (Nigeria KYC, not yet verified), drf-spectacular (OpenAPI), deployed on Render (free web service). Reasons: [`docs/tool-choice.md`](docs/tool-choice.md)
 
 > The live API runs on a free Render instance that sleeps after about 15 minutes without traffic. The first request after a quiet spell can take about a minute. Open `/api/health/` first.
@@ -21,19 +21,19 @@ Exercised by hand against https://paysplit-xrad.onrender.com with a real Paystac
 * Database migrations ran on Neon, and the Render service reads `DATABASE_URL` from its environment.
 
 ### Verified by automated tests (run locally, not on Render)
-61 tests pass on SQLite and on PostgreSQL 16, including real concurrency tests (six identical webhooks delivered at the same instant produce one credit and one split) and a test that the **database itself** refuses UPDATE/DELETE on ledger rows.
+64 tests pass on SQLite and on PostgreSQL 16, including real concurrency tests (six identical webhooks delivered at the same instant produce one credit and one split) and a test that the **database itself** refuses UPDATE/DELETE on ledger rows. The statement endpoint (JSON and CSV, with spreadsheet-formula protection) and the plain-language transfer failure reason are covered by these tests. The three PostgreSQL-only tests are skipped on SQLite.
 
 ### Not verified, simulated or not done
 | Area | State |
 |---|---|
 | Paystack virtual (salary) account | Paystack answered "Dedicated NUBAN is not available for your business" for this test business. The deployment runs with `SIMULATE_SALARY_ACCOUNT_IF_UNAVAILABLE=true`, so the salary account is a clearly labelled **simulated** account (`"simulated": true`, account number starts with `99`). It only works with a `sk_test_` key. |
 | Salary arrival | Driven by the admin test pay-in, which builds a signed provider-style event and runs it through the **same** webhook code a real salary uses (signature check, duplicate protection, ledger credit, split). No real bank transfer was made into a virtual account. |
-| Beneficiary transfer to the Paystack sandbox | `<<CONFIRM: write the status you saw for the transfer (success / pending / failed) and whether Paystack's transfer.success webhook arrived>>` |
-| Paystack webhook delivery | `<<CONFIRM: say whether you set the webhook URL in the Paystack dashboard and whether you received a real event>>` |
-| Dojah KYC adapter (`kyc/providers/dojah.py`) | **Not run against the sandbox.** For the demo, the customer's KYC status was set to `approved` by hand in the Django admin (`/django-admin/`). The adapter was written from memory of Dojah's docs and every URL and field needs checking. |
+| Beneficiary transfer to the Paystack sandbox | A transfer was attempted against the Paystack sandbox and refused with "Your balance is not enough to fulfil this request" (the test business has no test balance). PaySplit marked the transfer `failed`, returned the reserved funds to the salary account and set the split to `partially_completed`. No `transfer.success` webhook was received because no transfer succeeded. The successful-transfer path is covered by automated tests that use a fake provider; it has **not** been verified against the live sandbox. |
+| Paystack webhook delivery | The webhook URL is configured in the Paystack test dashboard. No real Paystack event has reached the app yet, because the salary pay-in was simulated and no transfer succeeded. Signature checking and duplicate handling are covered by automated tests. |
+| Dojah KYC adapter (`kyc/providers/dojah.py`) | **Not run against the sandbox.** The Dojah sandbox would not let me start (I could not complete its onboarding), so for the demo the customer's KYC status was set to `approved` by hand in the Django admin (`/django-admin/`). The adapter was written from memory of Dojah's docs and every URL and field needs checking. |
 | Liveness check | **Not implemented.** With `KYC_LIVENESS_REQUIRED=false` an identity match would approve the user. |
-| Recovery job (cron) | `<<CONFIRM: say whether the cron-job.org job is set up and calling /api/internal/run-recovery every 5 minutes>>` |
-| Cut for the timebox | PDF/CSV statements (a JSON receipt exists), international KYC, MFA, user data export, Wallet-to-salary-account movement, most email types, push/SMS. |
+| Recovery job (cron) | Set up on cron-job.org: `POST /api/internal/run-recovery` every 5 minutes with the `X-Cron-Secret` header. Two scheduled runs have succeeded. The first manual call failed with an HTML error page from Render while the free instance was waking after a deploy, and calls succeeded once it was awake. The jobs are idempotent, so a missed or repeated run is harmless. |
+| Cut for the timebox | PDF statements (CSV and JSON statements and a JSON receipt exist), international KYC, MFA, user data export, Wallet-to-salary-account movement, the monthly split summary and login-alert emails (other emails print to the server log unless an email provider is configured), push/SMS. |
 | `render.yaml` | Not used. The service was configured by hand in the Render dashboard (build and start commands below). |
 
 The `fake` providers (`PAYMENT_PROVIDER=fake`, `KYC_PROVIDER=fake`) exist for tests and offline demos only. The live deployment uses `PAYMENT_PROVIDER=paystack`.
@@ -119,7 +119,7 @@ Full design decisions (with status DECIDED / RECOMMENDED / VERIFY): [`docs/specs
 | Balanced, immutable, idempotent ledger | `tests/test_ledger.py` |
 | Bad/tampered signature saves nothing, duplicates create one credit, crash recovery, KYC-gated splitting | `tests/test_webhook_and_split.py` |
 | Timeout, lost request, provider paid-but-we-never-heard, rejection, reversal, never double-pay | `tests/test_transfers.py` |
-| Cross-user access, KYC guard, validation, history, dashboard, admin pay-in, simulated salary account safety | `tests/test_api_access.py` |
+| Cross-user access, KYC guard, validation, history, dashboard, admin pay-in, simulated salary account safety, statements (JSON and CSV), friendly failure reasons | `tests/test_api_access.py` |
 | DB refuses UPDATE/DELETE on ledger; 6 simultaneous identical webhooks produce one credit and one split | `tests/test_postgres_only.py` |
 
 ## API overview
@@ -134,7 +134,7 @@ Full detail in Swagger (`/api/docs/`) and `openapi.yaml`. Amounts are `*_kobo` i
 | Destinations | `/api/wallets`, `/api/beneficiaries`, `GET /api/banks` |
 | Rules | `/api/rules` (create, list, patch, delete), `POST /api/splits/simulate` |
 | Execution | `GET /api/executions`, `GET /api/splits/run-now/preview`, `POST /api/splits/run-now` |
-| Money records | `GET /api/transactions` (filters: type, wallet_id, beneficiary_id, from, to, q), `/api/transactions/{ref}`, `/api/transactions/{ref}/receipt`, `GET /api/dashboard`, `GET /api/notifications` |
+| Money records | `GET /api/transactions` (filters: type, wallet_id, beneficiary_id, from, to, q), `/api/transactions/{ref}`, `/api/transactions/{ref}/receipt`, `GET /api/statements` (JSON with totals; add `?format=csv` to download), `GET /api/dashboard`, `GET /api/notifications` |
 | Webhooks (public, signature-authenticated) | `POST /api/webhooks/payments`, `POST /api/webhooks/kyc` |
 | Ops | `GET /api/health/`, `POST /api/internal/run-recovery` (secret header) |
 | Admin (staff only) | `/api/admin/stats`, `/users`, `/users/{id}`, `/salary-payments`, `POST /pay-ins`, `/audit-log`, `/reconciliation` |
@@ -146,5 +146,6 @@ Full detail in Swagger (`/api/docs/`) and `openapi.yaml`. Amounts are `*_kobo` i
 * Paystack's newer `Paystack-Signature` header (with a `whsec_` signing secret) is not supported yet; only the older `x-paystack-signature` is verified.
 * Throttling uses Django's in-process cache: with several server processes the limits apply per process. Use Redis for a shared limit.
 * Webhook payloads are stored as received for reconciliation. They can contain customer details; restrict database access accordingly.
+* Users see a plain-language transfer failure reason (`transfer_message` on execution items), never the provider's raw error text. The raw text is kept in the database for the operator.
 * No currency conversion or fees: everything is NGN, provider fees are ignored.
 * Free-tier hosting sleeps when idle, and the free web service's filesystem is wiped on restart. PaySplit keeps no state on disk; all state is in Neon.

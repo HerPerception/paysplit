@@ -5,3 +5,4 @@ staticfiles/
 .env
 .venv/
 *.log
+files/*

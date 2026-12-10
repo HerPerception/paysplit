@@ -153,4 +153,6 @@ class RecoveryView(APIView):
             return Response({"detail": "Not authorised."}, status=401)
         from .recovery import run_recovery
 
-        return Response(run_recovery())
+        result = run_recovery()
+        logger.info("recovery_run %s", result)
+        return Response({"ok": True})
